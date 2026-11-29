@@ -112,6 +112,28 @@ PORT=8080
 
 **预期结果**：保存后 Railway 检测到变量变化，自动触发一次重新部署（但此时还没挂卷，先等它跑，或直接做步骤 5 后一起部署）。
 
+## 步骤 4a：邮件发送（Hobby 套餐必读）
+
+Railway 只在 **Pro 及以上**套餐放行出站 SMTP（25/465/587），Hobby/Free/Trial 一律禁用。因此 Hobby 上不能配置 SMTP，必须走 HTTPS 邮件 API。本 fork 内置了 Resend 传输，在 app 服务 Variables 中追加：
+
+```env
+LEAN_EMAIL_HTTP_PROVIDER=resend
+LEAN_EMAIL_HTTP_API_KEY=re_xxxxxxxx
+LEAN_EMAIL_RETURN=noreply@your-verified-domain.com
+LEAN_EMAIL_FROM_NAME=Leantime
+```
+
+- **不要**设置 `LEAN_EMAIL_USE_SMTP=true`：SMTP 优先级更高，在 Hobby 上会连接失败。
+- 先在 Resend 控制台验证发件域名（SPF/DKIM），`LEAN_EMAIL_RETURN` 必须属于该域名，否则 API 返回 403/422。
+- 保存变量后会自动重新部署。验证（CLI 支持 `railway ssh` 时）：
+
+  ```bash
+  railway ssh --service <app服务名>
+  php bin/leantime email:testemail --address=you@example.com
+  ```
+
+  该命令无论成败都以 0 退出，务必用 `railway logs` 查看结果。失败日志带 `[mail:http]` 前缀和 Resend 返回的状态码与消息。
+
 ---
 
 ## 步骤 5：挂载持久卷

@@ -82,6 +82,16 @@ Note that `app/Plugins` was a git submodule upstream; this fork removed that git
 
 Since the 3.11 upgrade, use `Leantime\Core\Support\Format::number()` (`app/Core/Support/Format.php`) for number display. It wraps `Illuminate\Support\Number::format(...)` when `ext-intl` is loaded and falls back to an intl-free `number_format()` implementation otherwise — the shipped Docker images have no intl, so **never call `Number::format()` directly**. (The fork's own `format_number()` helper was retired in the 3.11 merge; history in `.docs/upgrade-1011/README.md`.)
 
+### Mail transport (`app/Core/Mail/`)
+
+Some hosts cannot reach an SMTP relay — Railway blocks outbound SMTP on Hobby, where `php mail()` fails with `sendmail: can't connect to remote host (127.0.0.1): Connection refused` / `Could not instantiate mail function.` The fork adds an HTTPS mail transport used by `Mailer`:
+
+- `HttpTransport::create()` returns a `PhpMailerHttpTransport` (a PHPMailer subclass overriding `mailSend()`) when `LEAN_EMAIL_HTTP_PROVIDER=resend` and `LEAN_EMAIL_HTTP_API_KEY` are set; otherwise it returns `null` and behaviour is upstream. `LEAN_EMAIL_USE_SMTP=true` always wins.
+- The hook is **one line** in `Mailer::__construct`: `$this->mailAgent = HttpTransport::create($config) ?? new PHPMailer(false);`. Body templates, hook dispatch and `ErrorInfo`/`Log::error` semantics are untouched.
+- `LEAN_EMAIL_HTTP_*` is read from the process environment inside the factory, not through `DefaultConfig`/`Environment` — deliberate, to keep upstream merge conflicts to that single line. Keep it that way.
+- Provider failures (non-2xx, network) become a PHPMailer exception → `send()` returns false → `Mailer` logs `ErrorInfo` prefixed `[mail:http]`, exactly like `php mail()` failures.
+- Adding a provider is one `MailProvider` implementation plus a `match` arm; Resend is the only one today. Guzzle is already a direct dependency.
+
 ## Core systems
 
 Four systems carry most of the architectural weight. Read these before touching controllers, services, or events.

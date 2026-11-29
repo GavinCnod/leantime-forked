@@ -8,6 +8,7 @@ use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Http\TrustedAppUrl;
+use Leantime\Core\Mail\HttpTransport;
 use Leantime\Core\Support\NameSanitizer;
 use PHPMailer\PHPMailer\Exception;
 use PHPMailer\PHPMailer\PHPMailer;
@@ -89,8 +90,10 @@ class Mailer
 
         $this->fromBrandName = self::resolveFromBrandName((string) ($config->emailFromName ?? ''));
 
-        // PHPMailer
-        $this->mailAgent = new PHPMailer(false);
+        // PHPMailer. Fork: when LEAN_EMAIL_HTTP_* is configured, delivery goes through an
+        // HTTPS mail API (Railway blocks outbound SMTP on Hobby); otherwise this is exactly
+        // upstream behaviour. SMTP (LEAN_EMAIL_USE_SMTP) always takes precedence.
+        $this->mailAgent = HttpTransport::create($config) ?? new PHPMailer(false);
 
         $this->mailAgent->CharSet = 'UTF-8';                    // Ensure UTF-8 is used for emails
         // Use SMTP or php mail().

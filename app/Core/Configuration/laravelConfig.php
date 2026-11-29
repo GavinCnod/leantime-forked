@@ -70,6 +70,7 @@ return [
     'debug_blacklist' => [
         '_ENV' => [
             'LEAN_EMAIL_SMTP_PASSWORD',
+            'LEAN_EMAIL_HTTP_API_KEY',
             'LEAN_DB_PASSWORD',
             'LEAN_SESSION_PASSWORD',
             'LEAN_OIDC_CLIENT_SECRET',
@@ -102,6 +103,7 @@ return [
         ],
         '_SERVER' => [
             'LEAN_EMAIL_SMTP_PASSWORD',
+            'LEAN_EMAIL_HTTP_API_KEY',
             'LEAN_DB_PASSWORD',
             'LEAN_SESSION_PASSWORD',
             'LEAN_OIDC_CLIENT_SECRET',
