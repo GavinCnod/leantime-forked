@@ -68,6 +68,30 @@ Railway 公网域名 ──> app 服务（用 deploy/Dockerfile.prod 构建）
 
 > 此时不要配置 Healthcheck Path：安装完成前 `/` 会 302 跳转到 `/install`，可能被判定为不健康。安装完成后再按需添加。
 
+### 步骤 3a：自定义域名（可选）
+
+自定义域名数量按套餐限制：Trial 1 个、**Hobby 每个服务 2 个**、Pro 默认 20 个。
+
+1. app 服务 → **Settings → Networking → Public Networking → + Custom Domain**
+2. 输入域名。Railway 会给出两条 DNS 记录：一条 **CNAME**、一条 **TXT**（所有权验证）。**两条都必须添加**——只加 CNAME 时，即使解析成功，访问自定义域名也会返回 `404`。
+3. **Target Port** 选 **8080**（与容器内 nginx 一致）。
+4. 根域名（apex，如 `example.com`）需要 DNS 商支持 CNAME Flattening / ALIAS（Cloudflare、DNSimple、Namecheap 可以；Route 53、Azure DNS、GoDaddy 等不支持，需要把 NS 迁到 Cloudflare）。
+5. 验证通过后 Railway 自动签发 Let's Encrypt 证书：DNS 生效后一般 1 小时内签发，全球传播最长 72 小时。
+
+注意事项：
+
+- **apex + www 算两个域名**，会占满 Hobby 配额。如果只是想让 www 跳到主域名，只给 apex 添加 Railway 自定义域名，www 在 Cloudflare 用 Bulk Redirect 301 到 apex。
+- **Cloudflare 代理（橙云）**：SSL/TLS 必须设为 **Full**（不能是 Full Strict）；`_acme-challenge` 和 `authorize.railwaydns.net` 相关记录不要代理。
+- 显式设置 `LEAN_TRUSTED_PROXIES` 时，它**同时是访问白名单**——不在列表里的来源（包括直连 `*.up.railway.app`）会 403。
+
+**Leantime 侧（多域名必读）**
+
+- **把 `LEAN_APP_URL` 设为规范域名**。`BASE_URL`、邮件里的找回密码/邀请/通知链接都只使用它，不跟随用户当前访问的域名。
+- 会话 cookie 是 host-only（`laravelConfig.php` 中 `session.domain` 为空）：**每个域名独立登录**。要让 `*.example.com` 共享登录，需要改 `'domain' => env('LEAN_SESSION_DOMAIN', '')` 并设置 `LEAN_SESSION_DOMAIN=.example.com`；代价是任何子域都能读到会话 cookie。
+- CSRF 来源校验只接受"当前请求 host"或 `LEAN_APP_URL`：不要从一个域名向另一个域名提交表单/嵌入 iframe。
+- OIDC 回调固定为 `LEAN_APP_URL/oidc/callback`：SSO 统一从规范域名登录，IdP 只登记规范域名。
+- 推荐做法：别名域名用 301 重定向到规范域名，而不是让两个域名同时承载应用——登录、邮件、SSO 全部保持一致。
+
 ---
 
 ## 步骤 4：给 app 服务设置变量
