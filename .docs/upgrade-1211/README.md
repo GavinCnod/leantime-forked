@@ -176,4 +176,8 @@ git merge --no-ff master -m "chore(upgrade): merge upstream master (f2d67fc1c) i
 
 ## 14. 最终状态
 
-待补。
+- `upgrade/1211`：合并提交 `1c60a5d3a` + 文档提交 `9d25bead5`，已推送 origin。
+- `dev-self-hosted`：快进合并 `upgrade/1211`（`8cefd8cfc` → `9d25bead5`），已推送 origin。
+- `latest` 标签：从 `2d88ba812` 移动到本次最终提交；未新增 fork tag（按用户决定）。
+- 数据库：无迁移、版本保持 3.5.37；生产库无需 `/install/update`，部署前建议 `db:backup`。
+- 部署提醒：appVersion 未变，构建产物文件名不变，部署后需主动失效浏览器/CDN 缓存。
