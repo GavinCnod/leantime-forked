@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A **self-hosted fork** of [Leantime](https://github.com/Leantime/leantime) (open source project management system), maintained by one team for their own use.
 
-- **Branch strategy**: `dev-self-hosted` is the working branch (fork-only commits on top of upstream). Since the 2026-10-11 upgrade, the fork **tracks upstream via merges**: `master` mirrors `upstream/master` (synced to v3.17.0, `e4763f16c`), and the validated upgrade branch is merged into `dev-self-hosted` (see `.docs/upgrade-1011/README.md`, `.docs/upgrade-3.12/README.md` and `.docs/upgrade-3.17/README.md`). Follow the same merge-and-validate flow for future upstream releases.
+- **Branch strategy**: `dev-self-hosted` is the working branch (fork-only commits on top of upstream). Since the 2026-10-11 upgrade, the fork **tracks upstream via merges**: `master` mirrors `upstream/master` (synced through `f2d67fc1c` — v3.17.0 `e4763f16c` plus 18 commits, merged 2026-12-11), and the validated upgrade branch is merged into `dev-self-hosted` (see `.docs/upgrade-1011/README.md`, `.docs/upgrade-3.12/README.md`, `.docs/upgrade-3.17/README.md` and `.docs/upgrade-1211/README.md`). Follow the same merge-and-validate flow for future upstream releases.
 - **Version**: Leantime **3.17.0** (`app/Core/Configuration/AppSettings.php` → `$appVersion`; also `package.json`). dbVersion is **3.5.37**. The app version is read at *makefile parse time*, so bumping it changes build artifact names.
 - **Upstream**: `upstream` remote = `Leantime/leantime`; `origin` = `GavinCnod/leantime-forked`.
 - **Language**: the team works in Chinese. `docs/` and `.docs/` hold the Chinese operating guides, glossary, and design records — see [Team docs](#team-docs-and-chinese-documentation).
@@ -91,6 +91,8 @@ Some hosts cannot reach an SMTP relay — Railway blocks outbound SMTP on Hobby,
 - `LEAN_EMAIL_HTTP_*` is read from the process environment inside the factory, not through `DefaultConfig`/`Environment` — deliberate, to keep upstream merge conflicts to that single line. Keep it that way.
 - Provider failures (non-2xx, network) become a PHPMailer exception → `send()` returns false → `Mailer` logs `ErrorInfo` prefixed `[mail:http]`, exactly like `php mail()` failures.
 - Adding a provider is one `MailProvider` implementation plus a `match` arm; Resend is the only one today. Guzzle is already a direct dependency.
+
+Since the 2026-12-11 upstream batch, `LEAN_EMAIL_SMTP_SECURE` accepts only lowercase `tls` (STARTTLS, usually 587) or `ssl` (usually 465); values such as `TLS`/`STARTTLS` are ignored. `LEAN_EMAIL_SMTP_AUTO_TLS` still negotiates STARTTLS when the server offers it. The deploy template (`deploy/.env.prod.example`) documents this.
 
 ## Core systems
 
@@ -191,7 +193,7 @@ Naming rules:
 
 String events (legacy, still dominant) are auto-named from class namespace + calling method + raw hook string, e.g. `leantime.domain.tickets.services.tickets.updateTicket.ticket_updated`. `DispatchesEvents` provides `self::dispatch_event()` / `self::dispatch_filter()`. Pattern matching supports `*`, `?`, and `{RGX:pattern:RGX}`.
 
-**Class-based events now span most active domains** (~50 classes by 3.17): Tickets (`TicketCreated`, `TicketUpdated`, `TicketDeleted`, `TicketStatusUpdated`, `TicketAssigned`, `TicketCompleted`, `TicketScheduled`, `StatusLabelsUpdated`, `SubtasksUpdated`, `MilestoneCreated/Updated/Deleted`, plus filters `TicketListFilter`, `TodoWidgetTasksFilter`), Blueprints, Calendar, Comments, Files, Goalcanvas, Notifications, Plugins, Projects, Reminders, Sprints, Timesheets, TwoFA, Users, Widgets and Wiki. Note `Files/Events/FileUploaded.php` is a **plain Laravel stub, not** a `LeantimeEvent` — don't copy it as a template.
+**Class-based events now span most active domains** (~50 classes by 3.17): Tickets (`TicketCreated`, `TicketUpdated`, `TicketDeleted`, `TicketStatusUpdated`, `TicketAssigned`, `TicketCompleted`, `TicketScheduled`, `StatusLabelsUpdated`, `SubtasksUpdated`, `MilestoneCreated/Updated/Deleted`, plus filters `TicketListFilter`, `TodoWidgetTasksFilter`), Blueprints, Calendar, Comments, Files, Goalcanvas, Notifications, Plugins, Projects, Reminders, Sprints, Timesheets, TwoFA, Users, Widgets and Wiki. Note `Files/Events/FileUploaded.php` is a **plain Laravel stub, not** a `LeantimeEvent` — don't copy it as a template. The 2026-12-11 batch adds Menu `CompanyPagesFilter` (plugins append company pages to the header's Company link) and Oidc `OidcConfigFilter` / `OidcSignInFilter` (plugins supply OIDC settings and provider sign-in links).
 
 Listener registration lives in `register.php`; 11 domains have one (Auth, CsvImport, Help, Install, Modulemanager, Notifications, Oauth, Plugins, Queue, Reminders, Reports). Not every domain needs one.
 
@@ -296,6 +298,8 @@ Component syntax: `<x-global::{name}>` → `app/Views/Templates/components/{name
 
 The componentization playbook (`COMPONENTS.md`) is worth reading before adding UI: components are introduced **no-op first** (byte-for-byte identical render, zero visual change), and the **prop API is the durable contract** while rendered CSS classes are the swappable implementation. Category-namespaced naming (`<x-global::{category}.{name}>`) and a shared camelCase prop vocabulary (`contentRole`, `state`, `variant`, `scale`, `position`, …) are defined there. Follow it rather than inventing props.
 
+Since the 2026-12-11 batch, `<x-global::navigation.section-tabs>` (with `core/sectionTabs.js` in the `compiled-app` bundle) replaces the jQuery-UI tab sets on To-Do, project/client settings, Company settings, My Profile and the project selector. Its markup contract is deliberately unchanged for plugins: tabs stay `ul > li > a[href="#id"]` with sibling `div#id` panels, so plugin tabs printed through `projectTabsList` / `projectTabsContent` keep working; the component adds the ARIA tablist, one-panel-at-a-time display and `data-tabs-remember` (`hash`, `query:name`, `local:key`). `forms.field` continues to roll out across the same pages.
+
 Rendering methods on `Template`: `display()`, `displayPartial()`, `displayFragment()` (HTMX), `displaySubmodule()`, `emptyResponse()`. HxControllers set `protected static string $view`; batch assignment uses `array_map([$this->tpl, 'assign'], array_keys($vars), array_values($vars))`.
 
 ### JSON-RPC API
@@ -305,6 +309,8 @@ Rendering methods on `Template`: `display()`, `displayPartial()`, `displayFragme
 **Any public service method is callable** — the `@api` annotation (487 uses) is documentation only, not enforced. The RPC entry point resolves the *service* method, so `#[RequiresPermission]` there is enforced by the RPC path, not the controller's.
 
 Auth: Leantime API keys (`x-api-key`, format `lt_{user}_{key}`, acts as a service account) or Laravel Sanctum bearer tokens. Personal access tokens are core since 3.13 (My Profile → Personal Access Tokens, `Auth/Hxcontrollers/PersonalTokens.php`); no plugin is needed. Since 3.16 `/mcp` also accepts OAuth sign-in (`Core/Auth/OAuth` + `Domain/Oauth`, Laravel Passport). The legacy REST-like controllers in `app/Domain/Api/Controllers/` are deprecated — new work goes through JSON-RPC.
+
+Since the 2026-12-11 batch the MCP surface includes `getStandup` and `getProjectUpdates` (`Tickets/Tools/GetStandupTool.php`, `GetProjectUpdatesTool.php`), and `getTask` / `findTasks` / `getCalendar` return dates in the person's timezone. CSV and Connector imports now report per-row outcomes through `Domain/Connector/Models/ImportResult` (row-level errors, no overwrite of existing to-dos on re-import).
 
 ### Auth and roles
 
@@ -411,8 +417,10 @@ Codeception **5.3.2** (wraps PHPUnit). Two suites only: `Unit` and `Acceptance` 
 
 `tests/Unit/TestCase.php` forces `cache.default=array`, `session.driver=array`, and an empty `database.default`, so **unit tests are configured not to need a DB**. Acceptance tests run against a containerized MySQL (`leantime-db`, database `leantime_test`) driven by `.dev/test.env`; they need the dev+test compose stack up (which the `make` targets do for you).
 
+Since the 2026-12-11 batch, `make unit-test` runs the suite as `UNIT_SHARDS` (default 3) separate `codecept run Unit --shard n/N` processes and fails if any shard fails; set `UNIT_SHARDS=1` to run it in one process. The test environment's `.dev/test.env` sets `LEAN_EMAIL_USE_SMTP=true`, which makes `HttpTransportTest::test_builds_the_resend_transport` fail by design — run that file with `LEAN_EMAIL_USE_SMTP=false` to exercise the HTTP transport.
+
 ```bash
-make unit-test           # docker: full Unit suite
+make unit-test           # docker: Unit suite, sharded (UNIT_SHARDS, default 3)
 make acceptance-test     # docker: full Acceptance suite (clean + build + run)
 make api-test            # (matches no suite — see above)
 
